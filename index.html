@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NOC Portal - Quản lý & Giám sát Cáp Quang Quảng Ninh</title>
+  <link href="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.css" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- MÀN HÌNH ĐĂNG NHẬP -->
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="login-logo">NOC</div>
+        <div>
+          <h1>Viettel Quảng Ninh</h1>
+          <p>Hệ thống Quản lý & Giám sát Tuyến Cáp Quang</p>
+        </div>
+      </div>
+
+      <form id="loginForm" class="login-form">
+        <label>
+          Tài khoản quản trị
+          <select id="loginAdminSelect" required></select>
+        </label>
+        <div class="login-preview" id="loginAdminPreview"></div>
+        <label>
+          Mật khẩu
+          <input type="password" id="loginPassword" placeholder="Nhập mật khẩu..." required />
+        </label>
+        <div class="login-error" id="loginErrorMsg"></div>
+        <button type="submit" class="btn-login">Đăng nhập vào hệ thống</button>
+      </form>
+
+      <div class="login-footer">
+        <span>Mật khẩu mặc định tài khoản mẫu: <b>123</b></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- GIAO DIỆN QUẢN TRỊ CHÍNH -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-badge">NOC</div>
+        <div>
+          <h2>QLTQ Quảng Ninh</h2>
+          <p>Globe Enterprise</p>
+        </div>
+      </div>
+
+      <div class="nav-group-label">Giám sát</div>
+      <button class="nav-btn active" data-tab="mapTab">🌍 Bản đồ giám sát</button>
+
+      <div class="nav-group-label">Hạ tầng mạng</div>
+      <button class="nav-btn" data-tab="routesTab">〰 Quản lý tuyến cáp</button>
+      <button class="nav-btn" data-tab="nodesTab">📍 Quản lý điểm nút</button>
+
+      <div class="nav-group-label">Vận hành & Kỹ thuật</div>
+      <button class="nav-btn" data-tab="incidentsTab">⚠ Quản lý sự cố</button>
+      <button class="nav-btn" data-tab="otdrTab">📡 Đo OTDR & Bảo trì</button>
+      <button class="nav-btn" data-tab="inventoryTab">📦 Vật tư & Thiết bị</button>
+
+      <div class="nav-group-label">Hệ thống</div>
+      <button class="nav-btn" data-tab="adminsTab">🛡 Admin & Nhật ký</button>
+    </aside>
+
+    <!-- MAIN AREA -->
+    <div class="main-wrapper">
+      <!-- TOPBAR -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="breadcrumb">Hệ thống / <span id="pageTitle">Bản đồ giám sát</span></div>
+        </div>
+
+        <div class="topbar-right">
+          <label class="area-toggle" title="Chỉ hiển thị tuyến và sự cố thuộc khu vực của Admin">
+            <input type="checkbox" id="areaScopeToggle" />
+            <span>Theo khu vực phụ trách</span>
+          </label>
+
+          <button type="button" class="notif-btn" id="topbarAlertBtn" title="Xem sự cố đang mở">
+            🔔 <span class="notif-badge" id="topbarAlertCount">0</span>
+          </button>
+
+          <div class="user-menu">
+            <div class="user-avatar" id="userAvatar">N</div>
+            <div class="user-info">
+              <div class="user-name" id="topbarUserName">Admin</div>
+              <div class="user-role" id="topbarUserRole">Quản trị viên</div>
+            </div>
+            <button type="button" class="btn-logout" id="logoutBtn">Đăng xuất</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- WORKSPACE -->
+      <main class="workspace">
+        <div class="role-banner" id="rolePermissionBanner"></div>
+        <div class="data-note" role="note">
+          Dữ liệu tuyến cáp, điểm nút và sự cố bổ sung là dữ liệu minh họa phục vụ thử nghiệm; cần xác minh tọa độ và thông tin hiện trường trước khi sử dụng vận hành.
+        </div>
+
+        <!-- KPI CARDS -->
+        <section class="stats">
+          <div class="card">
+            <div class="stat-label">Tổng số tuyến cáp</div>
+            <div class="stat-value" id="statRoutes">0</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">Tổng số điểm nút</div>
+            <div class="stat-value" id="statNodes">0</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">Tuyến đang gặp sự cố</div>
+            <div class="stat-value" id="statErr" style="color:#dc2626;">0</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">Sự cố chưa xử lý xong</div>
+            <div class="stat-value" id="statIncidents" style="color:#d97706;">0</div>
+          </div>
+        </section>
+
+        <!-- TAB 1: BẢN ĐỒ -->
+        <section id="mapTab" class="tab-panel active">
+          <div class="map-toolbar card">
+            <div class="map-toolbar-left">
+              <select id="mapFilterRoute" aria-label="Lọc tuyến trên bản đồ">
+                <option value="ALL">Tất cả tuyến cáp</option>
+              </select>
+              <select id="mapFilterStatus" aria-label="Lọc trạng thái tuyến">
+                <option value="ALL">Mọi trạng thái</option>
+                <option value="Bình thường">Bình thường</option>
+                <option value="Bảo trì">Bảo trì</option>
+                <option value="Sự cố">Sự cố</option>
+              </select>
+              <select id="basemapSelect" aria-label="Chọn lớp nền bản đồ">
+                <option value="street">Nền: Đường phố (Carto)</option>
+                <option value="satellite">Nền: Vệ tinh (Esri)</option>
+              </select>
+            </div>
+            <div class="map-toolbar-right">
+              <button type="button" class="btn-sm" id="togglePinModeBtn">+ Ghim điểm nút</button>
+              <button type="button" class="btn-sm" id="toggleMeasureBtn">📏 Đo khoảng cách</button>
+              <button type="button" class="btn-sm" id="fitAllRoutesBtn">Focus Quảng Ninh</button>
+            </div>
+          </div>
+
+          <div class="map-grid">
+            <div class="map-wrap" id="mapWrap">
+              <div id="map"></div>
+              <div class="map-hint" id="mapHintBar"></div>
+            </div>
+            <div class="card detail-box" id="routeDetail">
+              <h3>Thông tin tuyến cáp</h3>
+              <p style="color:var(--muted); font-size:14px;">
+                Nhấp vào một tuyến cáp hoặc điểm nút trên bản đồ để xem chi tiết. Thu nhỏ để xem dạng quả địa cầu 3D.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: TUYẾN CÁP -->
+        <section id="routesTab" class="tab-panel">
+          <div class="card" id="routeFormCard" style="margin-bottom:16px;">
+            <div class="form-head">
+              <h3 id="routeFormTitle" style="font-size:16px;">Thêm tuyến cáp mới</h3>
+              <button type="button" class="btn-sm" id="cancelEditRouteBtn" style="display:none;">Hủy sửa</button>
+            </div>
+            <form id="addRouteForm" class="form-grid">
+              <input type="hidden" id="editRouteId" />
+              <input type="text" id="rCode" placeholder="Mã tuyến (VD: TCQ-QN04)" required />
+              <input type="text" id="rName" placeholder="Tên tuyến cáp" required />
+              <input type="text" id="rArea" placeholder="Khu vực (VD: Hạ Long - Cẩm Phả)" required />
+              <input type="number" step="0.1" id="rLength" placeholder="Chiều dài (km)" required />
+              <input type="text" id="rType" placeholder="Loại cáp (VD: 48FO)" required />
+              <select id="rStandard">
+                <option value="G.652D">Chuẩn G.652D</option>
+                <option value="G.655">Chuẩn G.655</option>
+              </select>
+              <input type="number" id="rTotalFibers" placeholder="Tổng số sợi (VD: 48)" value="48" required />
+              <input type="number" id="rUsedFibers" placeholder="Sợi đang dùng (VD: 32)" value="24" required />
+              <select id="rStatus">
+                <option value="Bình thường">Bình thường</option>
+                <option value="Bảo trì">Bảo trì</option>
+                <option value="Sự cố">Sự cố</option>
+              </select>
+              <button type="submit" class="btn" id="submitRouteBtn">+ Thêm tuyến</button>
+            </form>
+          </div>
+
+          <div class="toolbar">
+            <div style="display:flex; gap:10px; flex-wrap:wrap; flex:1;">
+              <input type="text" id="searchRoute" placeholder="Tìm theo mã, tên hoặc khu vực tuyến..." style="min-width:240px;" />
+              <select id="filterRouteStatus">
+                <option value="ALL">Tất cả trạng thái</option>
+                <option value="Bình thường">Bình thường</option>
+                <option value="Bảo trì">Bảo trì</option>
+                <option value="Sự cố">Sự cố</option>
+              </select>
+            </div>
+            <button type="button" class="btn-sm" id="exportRoutesCsvBtn">⬇ Xuất CSV Tuyến cáp</button>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Mã tuyến</th>
+                <th>Tên tuyến</th>
+                <th>Khu vực</th>
+                <th>Chiều dài</th>
+                <th>Thông số sợi</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="routesTableBody"></tbody>
+          </table>
+        </section>
+
+        <!-- TAB 3: ĐIỂM NÚT -->
+        <section id="nodesTab" class="tab-panel">
+          <div class="card" id="nodeFormCard" style="margin-bottom:16px;">
+            <div class="form-head">
+              <h3 id="nodeFormTitle" style="font-size:16px;">Thêm điểm nút</h3>
+              <button type="button" class="btn-sm" id="cancelEditNodeBtn" style="display:none;">Hủy sửa</button>
+            </div>
+            <form id="addNodeForm" class="form-grid">
+              <input type="hidden" id="editNodeId" />
+              <select id="nRouteId" required></select>
+              <input type="text" id="nName" placeholder="Tên điểm nút (VD: ODF Hạ Long)" required />
+              <input type="text" id="nType" placeholder="Loại (Trạm / ODF / Măng xông)" required />
+              <input type="number" step="any" id="nLat" placeholder="Vĩ độ (VD: 20.951)" required />
+              <input type="number" step="any" id="nLng" placeholder="Kinh độ (VD: 107.044)" required />
+              <input type="number" id="nOrder" placeholder="Thứ tự nối" value="1" required />
+              <select id="nStatus">
+                <option value="Bình thường">Bình thường</option>
+                <option value="Có lỗi">Có lỗi</option>
+                <option value="Mất kết nối">Mất kết nối</option>
+                <option value="Bảo trì">Bảo trì</option>
+              </select>
+              <button type="submit" class="btn" id="submitNodeBtn">+ Thêm nút</button>
+            </form>
+          </div>
+
+          <div class="toolbar">
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <select id="filterNodeByRoute">
+                <option value="ALL">Lọc theo tất cả tuyến</option>
+              </select>
+              <select id="filterNodeByType">
+                <option value="ALL">Tất cả loại nút</option>
+                <option value="Trạm">Trạm</option>
+                <option value="ODF">ODF</option>
+                <option value="Măng xông">Măng xông</option>
+              </select>
+            </div>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Tên điểm nút</th>
+                <th>Thuộc tuyến</th>
+                <th>Loại</th>
+                <th>Tọa độ (Lat, Lng)</th>
+                <th>Thứ tự</th>
+                <th>Tình trạng trạm/nút</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="nodesTableBody"></tbody>
+          </table>
+        </section>
+
+        <!-- TAB 4: SỰ CỐ -->
+        <section id="incidentsTab" class="tab-panel">
+          <div class="card" style="margin-bottom:16px;">
+            <h3 style="margin-bottom:12px; font-size:16px;">Ghi nhận sự cố tuyến cáp</h3>
+            <form id="addIncidentForm" class="form-grid">
+              <select id="iRouteId" required></select>
+              <input type="text" id="iDesc" placeholder="Mô tả sự cố (VD: Đứt cáp do thi công)" required />
+              <select id="iStatus">
+                <option value="Mới tiếp nhận">Mới tiếp nhận</option>
+                <option value="Đang xử lý">Đang xử lý</option>
+                <option value="Đã khắc phục">Đã khắc phục</option>
+              </select>
+              <button type="submit" class="btn">Ghi nhận sự cố</button>
+            </form>
+          </div>
+
+          <div class="toolbar">
+            <input type="search" id="searchIncident" placeholder="Tìm mã sự cố, tuyến, mô tả, người xử lý..." style="min-width:260px; flex:1;" />
+            <select id="filterIncidentStatus">
+              <option value="ALL">Tất cả trạng thái xử lý</option>
+              <option value="Mới tiếp nhận">Mới tiếp nhận</option>
+              <option value="Đang xử lý">Đang xử lý</option>
+              <option value="Đã khắc phục">Đã khắc phục</option>
+            </select>
+            <button type="button" class="btn-sm" id="exportIncidentsCsvBtn">⬇ Xuất CSV Sự cố</button>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Mã SC</th>
+                <th>Tuyến cáp</th>
+                <th>Mô tả</th>
+                <th>Thời gian</th>
+                <th>Người xử lý</th>
+                <th>Trạng thái xử lý</th>
+                <th>Cập nhật</th>
+              </tr>
+            </thead>
+            <tbody id="incidentsTableBody"></tbody>
+          </table>
+        </section>
+
+        <!-- TAB 5: ĐO OTDR & BẢO TRÌ -->
+        <section id="otdrTab" class="tab-panel">
+          <div class="map-grid" style="grid-template-columns: 1fr 1fr;">
+            <div class="card">
+              <h3 style="margin-bottom:12px; font-size:16px;">📡 Mô phỏng đo OTDR & Định vị điểm đứt/suy hao</h3>
+              <form id="otdrForm" class="form-grid">
+                <select id="otdrRouteId" required></select>
+                <input type="number" step="0.1" min="0" id="otdrDistKm" placeholder="Khoảng cách từ trạm đầu (km)" required />
+                <input type="number" step="0.1" min="0" id="otdrLossDb" placeholder="Suy hao đo được (dB)" value="12.5" required />
+                <button type="submit" class="btn">Phân tích & Đánh dấu trên bản đồ</button>
+              </form>
+              <div id="otdrResultBox" style="margin-top:14px; font-size:13.5px; color:#334155;">
+                Nhập khoảng cách từ trạm đầu để hệ thống nội suy tọa độ điểm nghi ngờ đứt/suy hao và hiển thị lên bản đồ.
+              </div>
+            </div>
+
+            <div class="card">
+              <h3 style="margin-bottom:12px; font-size:16px;">🛠 Lịch bảo trì định kỳ tuyến cáp</h3>
+              <form id="maintenanceForm" class="form-grid" style="margin-bottom:12px;">
+                <select id="mRouteId" required></select>
+                <input type="date" id="mDate" required />
+                <input type="text" id="mNote" placeholder="Nội dung bảo trì (VD: Hàn nối măng xông)" required />
+                <button type="submit" class="btn">+ Lên lịch</button>
+              </form>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tuyến</th>
+                    <th>Ngày</th>
+                    <th>Nội dung</th>
+                    <th>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody id="maintenanceTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card" style="margin-top:16px;">
+            <div class="form-head">
+              <h3 style="font-size:16px;">Lịch sử kết quả đo OTDR</h3>
+              <button type="button" class="btn-sm" id="exportOtdrCsvBtn">⬇ Xuất CSV OTDR</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Thời gian</th><th>Tuyến</th><th>Khoảng cách (km)</th><th>Suy hao (dB)</th><th>Tọa độ nghi ngờ</th><th>Người đo</th><th>Thao tác</th></tr></thead>
+                <tbody id="otdrHistoryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB VẬT TƯ & THIẾT BỊ -->
+        <section id="inventoryTab" class="tab-panel">
+          <div class="card" style="margin-bottom:16px;">
+            <h3 style="font-size:16px; margin-bottom:12px;">Quản lý vật tư, thiết bị dự phòng</h3>
+            <form id="inventoryForm" class="form-grid">
+              <input type="hidden" id="inventoryEditId" />
+              <input id="invName" placeholder="Tên vật tư / thiết bị" required />
+              <input id="invCode" placeholder="Mã vật tư" required />
+              <select id="invCategory">
+                <option>Cáp quang</option><option>Măng xông</option><option>ODF / phụ kiện</option><option>Module quang</option><option>Thiết bị đo</option><option>Vật tư khác</option>
+              </select>
+              <input id="invUnit" placeholder="Đơn vị (cuộn, cái, bộ...)" value="cái" required />
+              <input type="number" id="invQuantity" min="0" step="1" placeholder="Số lượng tồn" required />
+              <input type="number" id="invMin" min="0" step="1" placeholder="Ngưỡng cảnh báo tồn" value="2" required />
+              <input id="invLocation" placeholder="Kho / khu vực lưu trữ" />
+              <button class="btn" type="submit" id="inventorySubmitBtn">+ Thêm vật tư</button>
+            </form>
+          </div>
+          <div class="toolbar">
+            <input type="search" id="searchInventory" placeholder="Tìm tên, mã, loại vật tư..." style="min-width:250px; flex:1;" />
+            <button type="button" class="btn-sm" id="exportInventoryCsvBtn">⬇ Xuất CSV vật tư</button>
+          </div>
+          <div class="card">
+            <div id="inventorySummary" class="inventory-summary"></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Mã</th><th>Tên vật tư</th><th>Nhóm</th><th>Tồn kho</th><th>Ngưỡng</th><th>Vị trí</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                <tbody id="inventoryTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 6: QUẢN TRỊ ADMIN & NHẬT KÝ -->
+        <section id="adminsTab" class="tab-panel">
+          <div class="card" id="addAdminCard" style="margin-bottom:16px;">
+            <h3 style="margin-bottom:12px; font-size:16px;">Thêm tài khoản quản lý</h3>
+            <form id="addAdminForm" class="form-grid">
+              <input type="text" id="admName" placeholder="Họ tên nhân sự (VD: Phạm Minh Tuấn)" required />
+              <input type="text" id="admArea" placeholder="Khu vực phụ trách (VD: Cẩm Phả - Vân Đồn)" required />
+              <select id="admRole">
+                <option value="Quản trị viên hệ thống">Quản trị viên hệ thống</option>
+                <option value="Điều phối sự cố">Điều phối sự cố</option>
+                <option value="Kỹ thuật viên tuyến">Kỹ thuật viên tuyến</option>
+                <option value="Giám sát viên">Giám sát viên</option>
+                <option value="Nhân viên">Nhân viên</option>
+              </select>
+              <input type="password" id="admPassword" placeholder="Mật khẩu đăng nhập" required />
+              <button type="submit" class="btn">+ Thêm tài khoản</button>
+            </form>
+          </div>
+
+          <div class="card" style="margin-bottom:16px;">
+            <h3 style="margin-bottom:10px; font-size:15px;">🔑 Đổi mật khẩu tài khoản đang đăng nhập</h3>
+            <form id="changePasswordForm" class="form-grid">
+              <input type="password" id="oldPwdInput" placeholder="Mật khẩu hiện tại" required />
+              <input type="password" id="newPwdInput" placeholder="Mật khẩu mới" required />
+              <button type="submit" class="btn">Cập nhật mật khẩu</button>
+            </form>
+          </div>
+
+          <div class="map-grid" style="grid-template-columns: 1.15fr 1fr;">
+            <div class="card">
+              <h3 style="margin-bottom:12px; font-size:16px;">Danh sách Admin quản lý</h3>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Họ tên</th>
+                    <th>Khu vực</th>
+                    <th>Vai trò</th>
+                    <th>Trạng thái</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="adminsTableBody"></tbody>
+              </table>
+            </div>
+
+            <div class="card">
+              <div class="form-head">
+                <h3 style="font-size:16px;">Nhật ký thao tác Admin</h3>
+                <button type="button" class="btn-sm" id="exportAuditCsvBtn">⬇ Xuất CSV</button>
+              </div>
+              <ul class="audit-list" id="auditLogList"></ul>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px;">
+            <div class="form-head">
+              <h3 style="font-size:16px;">Lịch sử điều chuyển công tác</h3>
+            </div>
+            <ul class="audit-list" id="transferHistoryList"></ul>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="transferAdminModal">
+    <div class="card transfer-modal" role="dialog" aria-modal="true" aria-labelledby="transferModalTitle">
+      <div class="form-head">
+        <h3 id="transferModalTitle">Điều chuyển công tác</h3>
+        <button type="button" class="btn-sm btn-danger" onclick="closeTransferAdmin()">Đóng</button>
+      </div>
+      <p id="transferAdminName" class="transfer-target"></p>
+      <form id="transferAdminForm" class="form-grid" onsubmit="submitTransferAdmin(event)">
+        <input type="hidden" id="transferAdminId" />
+        <label>Khu vực công tác mới
+          <select id="transferAdminArea" required></select>
+        </label>
+        <label>Ngày hiệu lực
+          <input type="date" id="transferEffectiveDate" required />
+        </label>
+        <label class="transfer-reason">Lý do điều chuyển
+          <textarea id="transferReason" rows="3" placeholder="Nhập lý do điều chuyển (không bắt buộc)"></textarea>
+        </label>
+        <div class="transfer-actions">
+          <button type="button" class="btn-sm" onclick="closeTransferAdmin()">Hủy</button>
+          <button type="submit" class="btn">Lưu điều chuyển</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toastNotice"></div>
+
+  <script src="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
